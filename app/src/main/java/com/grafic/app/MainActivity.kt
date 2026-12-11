@@ -24,7 +24,6 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import org.json.JSONObject
-import org.json.JSONTokener
 import java.io.File
 
 class MainActivity : Activity() {
@@ -65,13 +64,17 @@ class MainActivity : Activity() {
 
         // скрытый WebView только для чтения открытого API NEPTUN: настоящий браузерный движок
         // проходит их проверку Cloudflare (JS-испытание), а обычный сетевой запрос — нет.
+        // Добавлен ПОД основным WebView (тот непрозрачный и полностью его закрывает), а не 1x1 —
+        // крошечный WebView на некоторых телефонах рисует чёрный артефакт.
         netWeb = WebView(this)
+        netWeb.setBackgroundColor(Color.parseColor("#12141c"))
         netWeb.settings.javaScriptEnabled = true
         netWeb.settings.domStorageEnabled = true
 
         val root = FrameLayout(this)
-        root.addView(web, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
-        root.addView(netWeb, FrameLayout.LayoutParams(1, 1))
+        val mp = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
+        root.addView(netWeb, mp)
+        root.addView(web, mp)
         setContentView(root)
         goImmersive()
         web.loadUrl("file:///android_asset/index.html")
@@ -151,31 +154,61 @@ class MainActivity : Activity() {
         runOnUiThread { web.evaluateJavascript(js, null) }
     }
 
-    /** Открывает url в скрытом браузере (решает проверку сайта) и возвращает видимый текст страницы. */
-    private fun browserFetch(url: String, cb: (Result<String>) -> Unit) {
+    private var netState = 0 // 0 не начато, 1 загружается, 2 готово
+    private val netQueue = ArrayList<() -> Unit>()
+    private val netPending = HashMap<Int, (Result<String>) -> Unit>()
+    private var netReqId = 0
+
+    /** Открывает домашнюю страницу NEPTUN один раз: настоящий браузерный движок сам проходит
+     *  их проверку (Cloudflare) и сохраняет нужные куки, как обычный браузер. */
+    private fun ensureNetPage(whenReady: () -> Unit) {
+        if (netState == 2) { whenReady(); return }
+        netQueue.add(whenReady)
+        if (netState == 1) return
+        netState = 1
         runOnUiThread {
-            var done = false
+            netWeb.addJavascriptInterface(NetBridge(), "AndroidNet")
             netWeb.webViewClient = object : WebViewClient() {
                 override fun onPageFinished(view: WebView, u: String) {
-                    if (done) return
+                    // проверку (если она была) решает сама страница через JS и сама себя перезагружает;
+                    // ждём немного и считаем сеть готовой — дальнейшие fetch() покажут настоящую ошибку,
+                    // если что-то всё ещё не так, а не повиснут навсегда.
                     view.postDelayed({
-                        if (done) return@postDelayed
-                        done = true
-                        view.evaluateJavascript("document.body ? document.body.innerText : ''") { raw ->
-                            val text = try {
-                                (JSONTokener(raw).nextValue() as? String) ?: raw
-                            } catch (_: Exception) { raw }
-                            cb(Result.success(text))
-                        }
-                    }, 350)
+                        if (netState != 2) { netState = 2; val q = ArrayList(netQueue); netQueue.clear(); q.forEach { it() } }
+                    }, 1500)
                 }
                 override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
-                    if (done || !request.isForMainFrame) return
-                    done = true
-                    cb(Result.failure(RuntimeException("Нет соединения: " + error.description)))
+                    if (!request.isForMainFrame) return
+                    if (netState != 2) { netState = 2; val q = ArrayList(netQueue); netQueue.clear(); q.forEach { it() } }
                 }
             }
-            netWeb.loadUrl(url)
+            netWeb.loadUrl("https://neptun.in.ua/")
+        }
+    }
+
+    inner class NetBridge {
+        @JavascriptInterface
+        fun ok(reqId: Int, text: String) { netPending.remove(reqId)?.invoke(Result.success(text)) }
+        @JavascriptInterface
+        fun err(reqId: Int, msg: String) { netPending.remove(reqId)?.invoke(Result.failure(RuntimeException(msg))) }
+    }
+
+    /** Запрашивает url через fetch() изнутри уже открытой страницы NEPTUN — так же, как это сделал бы
+     *  настоящий браузер, с теми же куками и защитой от повторной проверки. */
+    private fun browserFetch(url: String, cb: (Result<String>) -> Unit) {
+        ensureNetPage {
+            runOnUiThread {
+                val id = ++netReqId
+                netPending[id] = cb
+                netWeb.postDelayed({
+                    netPending.remove(id)?.invoke(Result.failure(RuntimeException("Сайт долго не отвечает")))
+                }, 12000)
+                val js = "fetch(${JSONObject.quote(url)})" +
+                    ".then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.text()})" +
+                    ".then(function(t){AndroidNet.ok($id,t)})" +
+                    ".catch(function(e){AndroidNet.err($id,String(e&&e.message?e.message:e))});"
+                netWeb.evaluateJavascript(js, null)
+            }
         }
     }
 
