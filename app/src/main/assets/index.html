@@ -95,6 +95,9 @@ h1{margin:0;font-size:23px;font-weight:800;letter-spacing:.2px;color:var(--fg)}
   border:1px solid var(--border);color:var(--sub);font-size:11px;font-weight:800;
   letter-spacing:.09em;margin-bottom:10px}
 .status{font-size:25px;font-weight:800;white-space:pre-line;line-height:1.28;margin-bottom:4px}
+.status-word{font-size:27px;font-weight:800;margin-bottom:10px;animation:iconIn .45s ease both}
+.time-pill{display:inline-block;padding:7px 18px;border-radius:999px;font-weight:800;font-size:16px;
+  border:1.5px solid currentColor;margin-bottom:2px;animation:iconIn .45s ease .05s both}
 .interval-main{font-size:16px;font-weight:700;color:var(--sub);margin-top:1px}
 .on{color:var(--on)}.off{color:var(--off)}.maybe{color:var(--maybe)}.sub{color:var(--sub)}
 
@@ -102,8 +105,12 @@ h1{margin:0;font-size:23px;font-weight:800;letter-spacing:.2px;color:var(--fg)}
 .timeline .cap{font-size:11px;color:var(--sub);text-transform:uppercase;letter-spacing:.08em;
   font-weight:700;margin-bottom:2px;text-align:left}
 .trow{display:flex;align-items:center;gap:10px;font-size:15px;font-weight:700;padding:11px 13px;
-  border-radius:13px;background:var(--glass2);border:1px solid var(--border);text-align:left}
-.dot{display:inline-block;width:10px;height:10px;border-radius:50%;flex-shrink:0}
+  border-radius:13px;background:var(--glass2);border:1px solid var(--border);text-align:left;
+  opacity:0;transform:translateY(5px);animation:rowIn .35s ease forwards}
+@keyframes rowIn{to{opacity:1;transform:translateY(0)}}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;flex-shrink:0;
+  animation:dotPulse 2.4s ease-in-out infinite}
+@keyframes dotPulse{0%,100%{box-shadow:0 0 0 0 currentColor}50%{box-shadow:0 0 0 3px transparent}}
 
 .card-foot{display:flex;align-items:center;justify-content:space-between;align-self:stretch;
   margin-top:18px;padding-top:14px;border-top:1px solid var(--border)}
@@ -158,15 +165,18 @@ input:disabled{opacity:.4}
   font-weight:800;font-size:13px;padding:9px 12px;border-radius:13px;text-align:center;
   box-shadow:0 8px 20px rgba(0,0,0,.3)}
 
-#splash{position:fixed;inset:0;z-index:9999;background:#0e131c;display:flex;align-items:center;
-  justify-content:center;animation:splashOut .7s ease 2.0s forwards}
-#splash img{width:150px;height:150px;border-radius:32px;opacity:0;transform:scale(.82);
-  animation:iconAnim 2.6s ease-in-out forwards}
+#splash{position:fixed;inset:0;z-index:9999;background:#0e131c;display:flex;align-items:flex-start;
+  justify-content:center;padding-top:28vh;animation:splashOut .6s ease 2.3s forwards}
+#splash img{width:142px;height:142px;opacity:0;transform-origin:50% -18%;
+  transform:scale(.8) rotate(-8deg);animation:iconAnim 2.9s cubic-bezier(.3,0,.2,1) forwards}
 @keyframes iconAnim{
-  0%{opacity:0;transform:scale(.82);filter:drop-shadow(0 0 0 rgba(120,160,210,0))}
-  40%{opacity:1;transform:scale(1);filter:drop-shadow(0 0 28px rgba(120,160,210,.5))}
-  65%{opacity:1;transform:scale(1.03);filter:drop-shadow(0 0 38px rgba(120,160,210,.65))}
-  100%{opacity:0;transform:scale(1.08);filter:drop-shadow(0 0 8px rgba(120,160,210,0))}
+  0%{opacity:0;transform:scale(.8) rotate(-9deg)}
+  18%{opacity:1;transform:scale(1) rotate(7deg);filter:drop-shadow(0 0 22px rgba(255,195,90,.45))}
+  32%{transform:scale(1) rotate(-5deg)}
+  46%{transform:scale(1) rotate(3deg)}
+  60%{transform:scale(1) rotate(-1.5deg);filter:drop-shadow(0 0 34px rgba(255,195,90,.6))}
+  80%{opacity:1;transform:scale(1) rotate(0deg)}
+  100%{opacity:0;transform:scale(1.05) rotate(0deg);filter:drop-shadow(0 0 8px rgba(255,195,90,0))}
 }
 @keyframes splashOut{to{opacity:0;visibility:hidden}}
 </style></head><body>
@@ -210,7 +220,7 @@ input:disabled{opacity:.4}
   </div>
 
   <div id="screen-main" class="hidden" style="flex:1;display:flex;flex-direction:column">
-    <header><h1>Grafik</h1><button class="ib" id="gear">&#9881;</button></header>
+    <header style="justify-content:flex-end"><button class="ib" id="gear">&#9881;</button></header>
 
     <div class="seg" id="segMain">
       <span class="seg-ind" id="segMainInd"></span>
@@ -234,7 +244,6 @@ input:disabled{opacity:.4}
         <div id="mapctl"><button id="zin">+</button><button id="zout">&minus;</button><button id="zfit">&#8982;</button></div>
         <div id="toast" class="hidden"></div>
         <div id="mapinfo" class="hidden"></div>
-        <div id="mapfoot"><a href="https://neptun.in.ua/">Дані: Карта повітряних тривог — NEPTUN</a> · не официальный источник, следуй сигналам тревоги</div>
       </div>
     </div>
   </div>
@@ -254,7 +263,9 @@ const THEMES={
   graphite:{name:'Графит',prev:['#141414','#8a6a3f'],v:{'--bg1':'#141414','--bg2':'#1e1e1e','--glass':'rgba(255,240,220,.045)','--glass2':'rgba(255,240,220,.08)','--border':'rgba(255,240,220,.1)','--border2':'rgba(255,240,220,.16)','--fg':'#f0ece4','--sub':'#9a948a','--inp':'rgba(255,240,220,.06)','--accent':'#b08a52','--accent-deep':'#7a5c33','--accent-grad':'linear-gradient(155deg,#c7a06a,#7a5c33)','--on':'#5fae7f','--off':'#d9654f','--maybe':'#d0a23c'}},
   forest:{name:'Хвоя',prev:['#0e1915','#386b56'],v:{'--bg1':'#0e1915','--bg2':'#16241e','--glass':'rgba(200,230,210,.05)','--glass2':'rgba(200,230,210,.09)','--border':'rgba(200,230,210,.1)','--border2':'rgba(200,230,210,.16)','--fg':'#e6f1ea','--sub':'#8aa99a','--inp':'rgba(200,230,210,.06)','--accent':'#4c8a6d','--accent-deep':'#305a46','--accent-grad':'linear-gradient(155deg,#5fa384,#305a46)','--on':'#5fb98c','--off':'#d8695a','--maybe':'#cfa33f'}},
   wine:{name:'Бордо',prev:['#1a0e12','#7a2f42'],v:{'--bg1':'#1a0e12','--bg2':'#26151a','--glass':'rgba(255,210,220,.05)','--glass2':'rgba(255,210,220,.09)','--border':'rgba(255,210,220,.1)','--border2':'rgba(255,210,220,.16)','--fg':'#f3e7ea','--sub':'#ab8f94','--inp':'rgba(255,210,220,.06)','--accent':'#a04a63','--accent-deep':'#6e2f42','--accent-grad':'linear-gradient(155deg,#b96279,#6e2f42)','--on':'#5cab84','--off':'#e2675c','--maybe':'#d8a23f'}},
-  amber:{name:'Янтарь',prev:['#1a140a','#a86a2a'],v:{'--bg1':'#1a140a','--bg2':'#241c10','--glass':'rgba(255,225,180,.05)','--glass2':'rgba(255,225,180,.09)','--border':'rgba(255,225,180,.1)','--border2':'rgba(255,225,180,.17)','--fg':'#f5ecdd','--sub':'#ab9b80','--inp':'rgba(255,225,180,.07)','--accent':'#c2822f','--accent-deep':'#8a5b1f','--accent-grad':'linear-gradient(155deg,#d79a4a,#8a5b1f)','--on':'#5fae7f','--off':'#d9654f','--maybe':'#e0b24a'}}
+  amber:{name:'Янтарь',prev:['#1a140a','#a86a2a'],v:{'--bg1':'#1a140a','--bg2':'#241c10','--glass':'rgba(255,225,180,.05)','--glass2':'rgba(255,225,180,.09)','--border':'rgba(255,225,180,.1)','--border2':'rgba(255,225,180,.17)','--fg':'#f5ecdd','--sub':'#ab9b80','--inp':'rgba(255,225,180,.07)','--accent':'#c2822f','--accent-deep':'#8a5b1f','--accent-grad':'linear-gradient(155deg,#d79a4a,#8a5b1f)','--on':'#5fae7f','--off':'#d9654f','--maybe':'#e0b24a'}},
+  aurora:{name:'Аврора',prev:['#0a1420','#2fb5a0'],v:{'--bg1':'#0a1420','--bg2':'#0f1e2e','--glass':'rgba(140,230,220,.05)','--glass2':'rgba(140,230,220,.09)','--border':'rgba(140,230,220,.11)','--border2':'rgba(140,230,220,.18)','--fg':'#e4fbf6','--sub':'#7fa8ac','--inp':'rgba(140,230,220,.07)','--accent':'#2fb5a0','--accent-deep':'#1c7a6c','--accent-grad':'linear-gradient(155deg,#49d3c4,#2e6ea8)','--on':'#4fd1a0','--off':'#e2675c','--maybe':'#d8a23f'}},
+  desert:{name:'Пустыня',prev:['#1c130d','#c76b3c'],v:{'--bg1':'#1c130d','--bg2':'#261a12','--glass':'rgba(255,205,160,.05)','--glass2':'rgba(255,205,160,.09)','--border':'rgba(255,205,160,.11)','--border2':'rgba(255,205,160,.18)','--fg':'#f6e8da','--sub':'#ab8f77','--inp':'rgba(255,205,160,.07)','--accent':'#c76b3c','--accent-deep':'#8a4425','--accent-grad':'linear-gradient(155deg,#dd8552,#8a4425)','--on':'#5fae7f','--off':'#da5a4a','--maybe':'#dba23f'}}
 };
 function applyTheme(key){
   const t=THEMES[key]||THEMES.steel;
@@ -282,11 +293,11 @@ const FX={mode:'none',parts:[],raf:null};
 function fxResize(){fxCanvas.width=innerWidth;fxCanvas.height=innerHeight}
 function fxSpawnOne(mode){
   const w=innerWidth,h=innerHeight;
-  if(mode==='snow')return{x:Math.random()*w,y:Math.random()*h,r:1.5+Math.random()*2.5,vy:.4+Math.random()*.9,vx:(Math.random()-.5)*.5,sway:Math.random()*6.28};
-  if(mode==='rain')return{x:Math.random()*w,y:Math.random()*h,len:10+Math.random()*14,vy:7+Math.random()*5,vx:-2};
-  return{x:Math.random()*w,y:Math.random()*h,r:5+Math.random()*4,vy:.6+Math.random()*.7,vx:(Math.random()-.5)*.7,rot:Math.random()*6.28,vr:(Math.random()-.5)*.03,sway:Math.random()*6.28};
+  if(mode==='snow')return{x:Math.random()*w,y:Math.random()*h,r:1.4+Math.random()*2.2,vy:.18+Math.random()*.35,vx:(Math.random()-.5)*.25,sway:Math.random()*6.28};
+  if(mode==='rain')return{x:Math.random()*w,y:Math.random()*h,len:9+Math.random()*12,vy:3.2+Math.random()*2.2,vx:-1};
+  return{x:Math.random()*w,y:Math.random()*h,r:4.5+Math.random()*3.5,vy:.22+Math.random()*.3,vx:(Math.random()-.5)*.35,rot:Math.random()*6.28,vr:(Math.random()-.5)*.015,sway:Math.random()*6.28};
 }
-function fxSpawn(mode){const n=mode==='rain'?34:26;FX.parts=Array.from({length:n},()=>fxSpawnOne(mode))}
+function fxSpawn(mode){const n=mode==='rain'?16:11;FX.parts=Array.from({length:n},()=>fxSpawnOne(mode))}
 function fxTick(){
   const w=innerWidth,h=innerHeight;fxx.clearRect(0,0,w,h);
   if(FX.mode==='snow'){fxx.fillStyle='rgba(255,255,255,.85)';
@@ -513,9 +524,9 @@ function bulbIcon(state){
 }
 function updStamp(){const t=new Date();return String(t.getHours()).padStart(2,'0')+':'+String(t.getMinutes()).padStart(2,'0')}
 function timelineHtml(iv){
-  if(!iv.length)return '<div class="trow"><span class="dot" style="background:var(--on)"></span>Отключений нет</div>';
-  return iv.map(([a,b,k])=>{const c=k===1?'off':'maybe';
-    return '<div class="trow"><span class="dot" style="background:var(--'+c+')"></span>'+fmt(a)+' – '+fmt(b)+(k===1?'':' (возможно)')+'</div>';
+  if(!iv.length)return '<div class="trow" style="animation-delay:.05s"><span class="dot" style="background:var(--on);color:var(--on)"></span>Отключений нет</div>';
+  return iv.map(([a,b,k],i)=>{const c=k===1?'off':'maybe';
+    return '<div class="trow" style="animation-delay:'+(.04+i*.06)+'s"><span class="dot" style="background:var(--'+c+');color:var(--'+c+')"></span>'+fmt(a)+' – '+fmt(b)+(k===1?'':' (возможно)')+'</div>';
   }).join('');
 }
 function footHtml(stamp){
@@ -531,24 +542,17 @@ function renderToday(days,stamp){
   if(!days.length){swapCard('<div class="sub">Данных о графике нет</div>'+footHtml(stamp));return}
   const d=days[0],sl=d.sl;
   const now=new Date(),idx=now.getHours()*2+(now.getMinutes()>=30?1:0),cur=sl[idx];
-  let status,color,activeIv=null;
+  let word,time,color;
   if(cur===0){
     let nx=-1;for(let i=idx;i<48;i++)if(sl[i]!==0){nx=i;break}
-    status='Свет есть'+(nx>=0?'\nдо '+fmt(nx):'\nдо конца суток');color='on';
-    activeIv=d.iv.find(([a])=>a>=idx)||null;
+    word='Свет есть';time=nx>=0?('до '+fmt(nx)):'до конца суток';color='on';
   }else{
     let end=48;for(let i=idx;i<48;i++)if(sl[i]===0){end=i;break}
-    status=(cur===1?'Света нет':'Возможно нет света')+'\nдо '+fmt(end);color=cur===1?'off':'maybe';
-    activeIv=d.iv.find(([a,b])=>a<=idx&&idx<b)||null;
-  }
-  let intervalLine='';
-  if(activeIv){
-    intervalLine='<div class="interval-main">'+(cur===0?'далее: ':'')+fmt(activeIv[0])+' – '+fmt(activeIv[1])+'</div>';
-  }else if(cur===0){
-    intervalLine='<div class="interval-main">больше отключений не ожидается</div>';
+    word=cur===1?'Света нет':'Возможно, нет света';time='до '+fmt(end);color=cur===1?'off':'maybe';
   }
   let h=bulbIcon(color)+'<div class="day-pill">Сегодня</div>'
-    +'<div class="status '+color+'">'+esc(status)+'</div>'+intervalLine
+    +'<div class="status-word '+color+'">'+esc(word)+'</div>'
+    +'<div class="time-pill '+color+'">'+esc(time)+'</div>'
     +'<div class="timeline"><div class="cap">Весь день</div>'+timelineHtml(d.iv)+'</div>'
     +footHtml(stamp);
   swapCard(h);
@@ -564,11 +568,11 @@ function renderTomorrow(days,stamp){
   const d=days[1];
   const hasOff=d.iv.some(([,,k])=>k===1),hasAny=d.iv.length>0;
   const color=hasOff?'off':(hasAny?'maybe':'on');
-  const status=hasAny?(hasOff?'Ожидаются отключения':'Возможны отключения'):'Отключений не ожидается';
+  const word=hasAny?(hasOff?'Будут отключения':'Возможны отключения'):'Света хватит на весь день';
   const first=d.iv[0];
   let h=bulbIcon(color)+'<div class="day-pill">Завтра</div>'
-    +'<div class="status '+color+'">'+esc(status)+'</div>'
-    +(first?'<div class="interval-main">'+fmt(first[0])+' – '+fmt(first[1])+'</div>':'')
+    +'<div class="status-word '+color+'">'+esc(word)+'</div>'
+    +(first?'<div class="time-pill '+color+'">c '+fmt(first[0])+' до '+fmt(first[1])+'</div>':'')
     +'<div class="timeline"><div class="cap">Весь день</div>'+timelineHtml(d.iv)+'</div>'
     +footHtml(stamp);
   swapCard(h);
@@ -614,7 +618,7 @@ const NB='https://neptun.in.ua';
 function nativeGet(u){return new Promise(r=>{const id=++seq;pending[id]=r;Android.get(id,u)})}
 async function jget(u){const r=await nativeGet(u);if(!r.ok)throw new Error(r.error);return JSON.parse(r.data)}
 const TM={uav:['🛩','#ff9f1c','БпЛА / шахед'],recon:['👁','#e9c000','Разведка'],missile:['🚀','#ff3b3b','Ракета'],ballistic:['☄','#b5179e','Баллистика'],kab:['💣','#9d4edd','КАБ'],mig31k:['✈','#2fa4d6','МиГ-31К'],unknown:['❓','#8d99a6','Неизвестно']};
-const MP={feats:[],sc:1,ox:0,oy:0,th:[],ao:[],ro:[],seen:null,fresh:{},timer:null,loop:null,ok:false,on:false};
+const MP={feats:[],rfeats:[],sc:1,ox:0,oy:0,th:[],ao:[],ro:[],seen:null,fresh:{},timer:null,loop:null,ok:false,on:false};
 const cv=$('map'),cx=cv.getContext('2d');
 const myy=la=>-Math.log(Math.tan(Math.PI/4+la*Math.PI/360))*180/Math.PI;
 function mkPath(g){const p=new Path2D(),polys=g.type==='Polygon'?[g.coordinates]:g.coordinates;
@@ -630,8 +634,13 @@ function draw(){
   const W=cv.clientWidth,H=cv.clientHeight,d=window.devicePixelRatio||1,dark=root.dataset.theme==='dark';
   if(!W||!H)return; if(cv.width!==Math.round(W*d)||cv.height!==Math.round(H*d)){cv.width=Math.round(W*d);cv.height=Math.round(H*d)}
   cx.setTransform(1,0,0,1,0,0);cx.clearRect(0,0,cv.width,cv.height);
-  cx.setTransform(d*MP.sc,0,0,d*MP.sc,d*MP.ox,d*MP.oy);cx.lineWidth=1/MP.sc;cx.lineJoin='round';
-  for(const f of MP.feats){cx.fillStyle=f.st===2?'rgba(255,50,75,.68)':f.st===1?'rgba(255,170,40,.5)':(dark?'#1e2838':'#e3e8ef');cx.fill(f.p);cx.strokeStyle=dark?'#3c4a5e':'#aab7c6';cx.stroke(f.p)}
+  cx.setTransform(d*MP.sc,0,0,d*MP.sc,d*MP.ox,d*MP.oy);cx.lineJoin='round';
+  cx.lineWidth=.7/MP.sc;
+  const rfeats=MP.rfeats.length?MP.rfeats:MP.feats;
+  for(const f of rfeats){cx.fillStyle=f.st===2?'rgba(255,50,75,.68)':(dark?'#1a2434':'#e3e8ef');cx.fill(f.p);
+    cx.strokeStyle=dark?'#2e3a4c':'#c3cdd9';cx.stroke(f.p)}
+  cx.lineWidth=1.6/MP.sc;cx.strokeStyle=dark?'#55637a':'#8d9aab';
+  for(const f of MP.feats)cx.stroke(f.p);
   cx.setTransform(d,0,0,d,0,0);cx.textAlign='center';cx.textBaseline='middle';const now=Date.now();
   for(const t of MP.th){const[la,lo]=pred(t),[x,y]=toScr(lo,la),m=TM[t.type]||TM.unknown,fr=MP.fresh[t.id];
     if(x<-30||y<-30||x>W+30||y>H+30)continue;
@@ -646,18 +655,24 @@ function draw(){
     cx.globalAlpha=1}
   for(const k in MP.fresh)if(now-MP.fresh[k]>9000)delete MP.fresh[k];
 }
-function applyAlerts(){MP.feats.forEach(f=>f.st=0);
-  for(const o of MP.ao){const k=(o.key||'').toLowerCase();for(const f of MP.feats)if(f.k===k)f.st=2}
-  for(const r of MP.ro){
-    // ключ района вида "область:район" — область до двоеточия совпадает с ключом в oblasts.geojson
-    const k=(r.key||'').toLowerCase(),obl=k.split(':')[0];
-    for(const f of MP.feats)if(f.st<2&&f.k===obl)f.st=1;
-  }}
+function applyAlerts(){
+  const fullOblasts=new Set(MP.ao.map(o=>(o.key||'').toLowerCase()));
+  const raionKeys=new Set(MP.ro.map(r=>(r.key||'').toLowerCase()));
+  if(MP.rfeats.length){
+    // ключ района вида "область:район" — область до двоеточия совпадает с ключом области
+    MP.rfeats.forEach(f=>{f.st=(fullOblasts.has(f.obl)||raionKeys.has(f.k))?2:0});
+  }else{
+    // запасной вариант, если raions.geojson не загрузился: подсвечиваем целиком область
+    const alertedObl=new Set(fullOblasts);
+    for(const k of raionKeys)alertedObl.add(k.split(':')[0]);
+    MP.feats.forEach(f=>{f.st=alertedObl.has(f.k)?2:0});
+  }
+}
 function toast(t){const e=$('toast');e.textContent=t;e.classList.remove('hidden');clearTimeout(toast.h);toast.h=setTimeout(()=>e.classList.add('hidden'),6000)}
 function counts(){const c={};MP.th.forEach(t=>c[t.type]=(c[t.type]||0)+(t.count>1?t.count:1));
   const parts=Object.keys(c).map(k=>(TM[k]||TM.unknown)[0]+' '+c[k]);
-  const full=MP.feats.filter(f=>f.st===2).length,part=MP.feats.filter(f=>f.st===1).length;
-  $('mapcnt').innerHTML=(parts.length?parts.join(' &nbsp; '):'Угроз на карте нет')+'<br><span style="color:var(--sub);font-weight:600">Тревога: '+full+' обл.'+(part?' (+ '+part+' частично)':'')+' · '+new Date().toLocaleTimeString('ru-RU')+'</span>'}
+  const list=MP.rfeats.length?MP.rfeats:MP.feats,n=list.filter(f=>f.st===2).length,unit=MP.rfeats.length?'р-нов':'обл.';
+  $('mapcnt').innerHTML=(parts.length?parts.join(' &nbsp; '):'Угроз на карте нет')+'<br><span style="color:var(--sub);font-weight:600">Тревога: '+n+' '+unit+' · '+new Date().toLocaleTimeString('ru-RU')+'</span>'}
 async function poll(){
   try{
     const [t,a]=await Promise.all([jget(NB+'/api/v1/threats'),jget(NB+'/api/v1/alerts')]);
@@ -670,9 +685,18 @@ async function poll(){
 }
 async function mapShow(){
   MP.on=true;
-  if(!MP.ok){try{const g=await jget(NB+'/oblasts.geojson');
-      MP.feats=g.features.map(f=>({k:(f.properties.key||'').toLowerCase(),r:(f.properties.region||'').toLowerCase(),p:mkPath(f.geometry),st:0}));MP.ok=true;fitMap()}
-    catch(e){$('mapcnt').textContent='Не удалось загрузить карту: '+e.message;return}}
+  if(!MP.ok){
+    try{
+      const g=await jget(NB+'/oblasts.geojson');
+      MP.feats=g.features.map(f=>({k:(f.properties.key||'').toLowerCase(),r:(f.properties.region||'').toLowerCase(),p:mkPath(f.geometry),st:0}));
+      try{
+        const rg=await jget(NB+'/raions.geojson');
+        MP.rfeats=rg.features.map(f=>{const k=(f.properties.key||'').toLowerCase();
+          return{k,obl:k.split(':')[0],p:mkPath(f.geometry),st:0}});
+      }catch(e){MP.rfeats=[]}
+      MP.ok=true;fitMap();
+    }catch(e){$('mapcnt').textContent='Не удалось загрузить карту: '+e.message;return}
+  }
   draw();poll();clearInterval(MP.timer);MP.timer=setInterval(poll,6000);
   clearInterval(MP.loop);MP.loop=setInterval(()=>{if(MP.on)draw()},1000);
 }

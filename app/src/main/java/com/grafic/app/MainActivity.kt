@@ -10,7 +10,6 @@ import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
-import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.view.View
@@ -19,15 +18,19 @@ import android.view.WindowInsetsController
 import android.view.WindowManager
 import android.webkit.JavascriptInterface
 import android.webkit.RenderProcessGoneDetail
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.FrameLayout
 import org.json.JSONObject
+import org.json.JSONTokener
 import java.io.File
 
 class MainActivity : Activity() {
 
     private lateinit var web: WebView
+    private lateinit var netWeb: WebView
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -59,7 +62,17 @@ class MainActivity : Activity() {
             }
         }
         web.addJavascriptInterface(Bridge(), "Android")
-        setContentView(web)
+
+        // скрытый WebView только для чтения открытого API NEPTUN: настоящий браузерный движок
+        // проходит их проверку Cloudflare (JS-испытание), а обычный сетевой запрос — нет.
+        netWeb = WebView(this)
+        netWeb.settings.javaScriptEnabled = true
+        netWeb.settings.domStorageEnabled = true
+
+        val root = FrameLayout(this)
+        root.addView(web, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        root.addView(netWeb, FrameLayout.LayoutParams(1, 1))
+        setContentView(root)
         goImmersive()
         web.loadUrl("file:///android_asset/index.html")
 
@@ -128,21 +141,70 @@ class MainActivity : Activity() {
         }.start()
     }
 
+    private fun replyResult(id: Int, result: Result<String>) {
+        val out = JSONObject()
+        result.fold(
+            onSuccess = { out.put("ok", true); out.put("data", it) },
+            onFailure = { out.put("ok", false); out.put("error", it.message ?: it.toString()) }
+        )
+        val js = "onNative($id, ${JSONObject.quote(out.toString())})"
+        runOnUiThread { web.evaluateJavascript(js, null) }
+    }
+
+    /** Открывает url в скрытом браузере (решает проверку сайта) и возвращает видимый текст страницы. */
+    private fun browserFetch(url: String, cb: (Result<String>) -> Unit) {
+        runOnUiThread {
+            var done = false
+            netWeb.webViewClient = object : WebViewClient() {
+                override fun onPageFinished(view: WebView, u: String) {
+                    if (done) return
+                    view.postDelayed({
+                        if (done) return@postDelayed
+                        done = true
+                        view.evaluateJavascript("document.body ? document.body.innerText : ''") { raw ->
+                            val text = try {
+                                (JSONTokener(raw).nextValue() as? String) ?: raw
+                            } catch (_: Exception) { raw }
+                            cb(Result.success(text))
+                        }
+                    }, 350)
+                }
+                override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+                    if (done || !request.isForMainFrame) return
+                    done = true
+                    cb(Result.failure(RuntimeException("Нет соединения: " + error.description)))
+                }
+            }
+            netWeb.loadUrl(url)
+        }
+    }
+
     inner class Bridge {
         /** Запрос к сайту ДТЕК (график, адреса). */
         @JavascriptInterface
         fun request(id: Int, method: String, fieldsJson: String) =
             reply(id) { DtekApi.post(method, fieldsJson) }
 
-        /** Чтение открытого API NEPTUN (только neptun.in.ua). Карты областей кешируются на 7 дней. */
+        /** Чтение открытого API NEPTUN (только neptun.in.ua), через скрытый браузер. Карты районов/областей кешируются на 7 дней. */
         @JavascriptInterface
-        fun get(id: Int, url: String) = reply(id) {
-            if (!url.startsWith("https://neptun.in.ua/")) throw RuntimeException("Адрес не разрешён")
+        fun get(id: Int, url: String) {
+            if (!url.startsWith("https://neptun.in.ua/")) {
+                replyResult(id, Result.failure(RuntimeException("Адрес не разрешён"))); return
+            }
             if (url.endsWith(".geojson")) {
                 val f = File(cacheDir, "geo_" + url.hashCode())
-                if (f.exists() && System.currentTimeMillis() - f.lastModified() < 7L * 86400000) f.readText()
-                else DtekApi.httpGet(url).also { f.writeText(it) }
-            } else DtekApi.httpGet(url)
+                if (f.exists() && System.currentTimeMillis() - f.lastModified() < 7L * 86400000) {
+                    replyResult(id, Result.success(f.readText())); return
+                }
+            }
+            browserFetch(url) { result ->
+                result.onSuccess { txt ->
+                    if (url.endsWith(".geojson")) {
+                        try { File(cacheDir, "geo_" + url.hashCode()).writeText(txt) } catch (_: Exception) { }
+                    }
+                }
+                replyResult(id, result)
+            }
         }
 
         /** Запоминает адрес для фоновой проверки графика. */
@@ -152,11 +214,14 @@ class MainActivity : Activity() {
             val same = sp.getString("city", "") == city && sp.getString("street", "") == street &&
                 sp.getString("house", "") == house
             sp.edit().putString("city", city).putString("street", street).putString("house", house).apply()
-            if (!same || sp.getString("sig", null) == null) Thread {
+            if (!same) sp.edit().remove("sigToday").remove("sigTomorrow").apply()
+            Thread {
                 try {
-                    DtekApi.scheduleSignature(city, street, house)?.let {
-                        sp.edit().putString("sig", it).apply()
-                    }
+                    val sigs = DtekApi.scheduleSignatures(city, street, house)
+                    val e = sp.edit()
+                    if (sp.getString("sigToday", null) == null) e.putString("sigToday", sigs.getOrNull(0))
+                    if (sp.getString("sigTomorrow", null) == null) e.putString("sigTomorrow", sigs.getOrNull(1))
+                    e.apply()
                 } catch (_: Exception) { }
             }.start()
         }

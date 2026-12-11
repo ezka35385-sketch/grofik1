@@ -83,27 +83,33 @@ object DtekApi {
         return c.inputStream.bufferedReader().readText()
     }
 
-    /** Отпечаток графика для группы пользователя: меняется, когда ДТЕК обновил график. */
-    fun scheduleSignature(city: String, street: String, house: String): String? {
+    private fun hash(s: String): String = MessageDigest.getInstance("SHA-256")
+        .digest(s.toByteArray()).joinToString("") { "%02x".format(it) }
+
+    /** Отдельный отпечаток графика на сегодня и на завтра: index 0 и 1, null — сайт его ещё не дал. */
+    fun scheduleSignatures(city: String, street: String, house: String): List<String?> {
         val now = SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.US).format(Date())
         val f = JSONArray()
             .put(JSONArray().put("city").put(city))
             .put(JSONArray().put("street").put(street))
             .put(JSONArray().put("updateFact").put(now))
         val d = JSONObject(post("getHomeNum", f.toString()))
-        val hs = d.optJSONObject("data")?.optJSONObject(house) ?: return null
+        val hs = d.optJSONObject("data")?.optJSONObject(house) ?: return listOf(null, null)
         val g = hs.optJSONArray("sub_type_reason")?.optString(0)
-        val fact = d.optJSONObject("fact")?.optJSONObject("data") ?: return null
-        val sb = StringBuilder()
-        for (k in fact.keys().asSequence().sortedBy { it.toLongOrNull() ?: 0L }) {
-            val day = fact.optJSONObject(k) ?: continue
-            val grp = (if (g != null) day.optJSONObject(g) else null) ?: continue
-            sb.append(k).append(':')
+        val fact = d.optJSONObject("fact")?.optJSONObject("data") ?: return listOf(null, null)
+        var keys = fact.keys().asSequence().sortedBy { it.toLongOrNull() ?: 0L }.toList()
+        val today = d.optJSONObject("fact")?.opt("today")?.toString()
+        if (today != null && keys.contains(today)) keys = keys.subList(keys.indexOf(today), keys.size)
+        return (0..1).map { n ->
+            val k = keys.getOrNull(n) ?: return@map null
+            val day = fact.optJSONObject(k) ?: return@map null
+            val grp = (if (g != null) day.optJSONObject(g) else day.keys().asSequence().firstOrNull()?.let { day.optJSONObject(it) })
+                ?: return@map null
+            val sb = StringBuilder()
             for (h in grp.keys().asSequence().sortedBy { it.toIntOrNull() ?: 0 }) {
                 sb.append(h).append('=').append(grp.optString(h)).append(';')
             }
+            hash(sb.toString())
         }
-        return MessageDigest.getInstance("SHA-256").digest(sb.toString().toByteArray())
-            .joinToString("") { "%02x".format(it) }
     }
 }

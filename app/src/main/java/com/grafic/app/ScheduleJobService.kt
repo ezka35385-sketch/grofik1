@@ -9,7 +9,7 @@ import android.app.job.JobService
 import android.content.Intent
 import android.os.Build
 
-/** Фоновая проверка раз в ~15 минут: если график изменился, показывает уведомление. */
+/** Фоновая проверка раз в ~15 минут: отдельно следит за графиком на сегодня и на завтра. */
 class ScheduleJobService : JobService() {
 
     override fun onStartJob(params: JobParameters): Boolean {
@@ -27,13 +27,24 @@ class ScheduleJobService : JobService() {
         val c = sp.getString("city", null) ?: return
         val s = sp.getString("street", null) ?: return
         val h = sp.getString("house", null) ?: return
-        val sig = DtekApi.scheduleSignature(c, s, h) ?: return
-        val old = sp.getString("sig", null)
-        sp.edit().putString("sig", sig).apply()
-        if (old != null && old != sig) notifyChanged()
+        val sigs = DtekApi.scheduleSignatures(c, s, h)
+        val newToday = sigs.getOrNull(0)
+        val newTomorrow = sigs.getOrNull(1)
+        val oldToday = sp.getString("sigToday", null)
+        val oldTomorrow = sp.getString("sigTomorrow", null)
+        sp.edit().putString("sigToday", newToday).putString("sigTomorrow", newTomorrow).apply()
+
+        if (oldToday != null && newToday != null && oldToday != newToday) {
+            notify(1, "График обновился", "На сегодня изменился график — открой Grafik")
+        }
+        if (oldTomorrow == null && newTomorrow != null) {
+            notify(2, "Появился график на завтра", "ДТЕК опубликовал график на завтра")
+        } else if (oldTomorrow != null && newTomorrow != null && oldTomorrow != newTomorrow) {
+            notify(2, "График на завтра обновился", "Открой Grafik, чтобы посмотреть")
+        }
     }
 
-    private fun notifyChanged() {
+    private fun notify(id: Int, title: String, text: String) {
         val nm = getSystemService(NotificationManager::class.java)
         if (Build.VERSION.SDK_INT >= 26) {
             nm.createNotificationChannel(
@@ -46,10 +57,10 @@ class ScheduleJobService : JobService() {
         val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, "schedule")
         else Notification.Builder(this)
         b.setSmallIcon(android.R.drawable.stat_notify_more)
-            .setContentTitle("График обновился")
-            .setContentText("Открой Grafik, чтобы посмотреть новый график")
+            .setContentTitle(title)
+            .setContentText(text)
             .setContentIntent(pi)
             .setAutoCancel(true)
-        nm.notify(1, b.build())
+        nm.notify(id, b.build())
     }
 }
